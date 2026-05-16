@@ -15,9 +15,63 @@ import '../../screens/single_vital_detail_screen.dart';
 import '../../screens/activity_detail_screen.dart';
 import '../../screens/device_pairing_screen.dart';
 
-class PatientHomeTab extends StatelessWidget {
+import 'package:provider/provider.dart';
+import '../../services/api_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+class PatientHomeTab extends StatefulWidget {
   final ValueChanged<int>? onTabChange;
   const PatientHomeTab({super.key, this.onTabChange});
+
+  @override
+  State<PatientHomeTab> createState() => _PatientHomeTabState();
+}
+
+class _PatientHomeTabState extends State<PatientHomeTab> {
+  String _userName = 'Patient';
+  String _spo2 = '--';
+  String _bp = '--/--';
+  String _bpm = '--';
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboardData();
+  }
+
+  Future<void> _loadDashboardData() async {
+    setState(() => _isLoading = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final user = FirebaseAuth.instance.currentUser;
+      
+      if (user != null) {
+        // 1. Load Profile
+        final profileRes = await api.getProfile();
+        if (profileRes.statusCode == 200) {
+          setState(() {
+            _userName = profileRes.data['name'] ?? 'Patient';
+          });
+        }
+
+        // 2. Load Recent Vitals
+        final telemetryRes = await api.getHistory(user.uid, limit: 1);
+        if (telemetryRes.statusCode == 200 && (telemetryRes.data as List).isNotEmpty) {
+          final latest = (telemetryRes.data as List).first;
+          setState(() {
+            _spo2 = latest['spo2']?.toString() ?? '--';
+            _bp = '${latest['systolic']}/${latest['diastolic']}';
+            _bpm = latest['bpm']?.toString() ?? '--';
+          });
+        }
+      }
+    } catch (e) {
+      print('Error loading dashboard data: $e');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,9 +79,11 @@ class PatientHomeTab extends StatelessWidget {
       color: HealthColors.background,
       child: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          children: [
+        child: RefreshIndicator(
+          onRefresh: _loadDashboardData,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            children: [
             _dashboardHeader(context),
             const SizedBox(height: 24),
             const RecoveryProgressCard(),
@@ -46,15 +102,15 @@ class PatientHomeTab extends StatelessWidget {
                     SingleVitalDetailScreen.routeName,
                     arguments: {
                       'label': 'SpO2',
-                      'value': '98',
+                      'value': _spo2,
                       'unit': '%',
                       'color': const Color(0xFFFFD700), // Medical Gold
                       'waveType': 'pleth',
                     },
                   ),
-                  child: const HealthMetricCard(
+                  child: HealthMetricCard(
                     label: 'SPO2',
-                    value: '98',
+                    value: _spo2,
                     unit: '%',
                     icon: Icons.water_drop_rounded,
                     accent: Colors.lightBlue,
@@ -66,15 +122,15 @@ class PatientHomeTab extends StatelessWidget {
                     SingleVitalDetailScreen.routeName,
                     arguments: {
                       'label': 'Blood Pressure',
-                      'value': '120/80',
+                      'value': _bp,
                       'unit': 'mmHg',
                       'color': const Color(0xFFFF5252), // Medical Red
                       'waveType': 'bp',
                     },
                   ),
-                  child: const HealthMetricCard(
+                  child: HealthMetricCard(
                     label: 'Blood Pressure',
-                    value: '120/80',
+                    value: _bp,
                     unit: 'mmHg',
                     icon: Icons.monitor_heart_rounded,
                     accent: Colors.blue,
@@ -86,15 +142,15 @@ class PatientHomeTab extends StatelessWidget {
                     SingleVitalDetailScreen.routeName,
                     arguments: {
                       'label': 'Heart Rate',
-                      'value': '72',
+                      'value': _bpm,
                       'unit': 'bpm',
                       'color': const Color(0xFF4CAF50), // Medical Green
                       'waveType': 'ecg',
                     },
                   ),
-                  child: const HealthMetricCard(
+                  child: HealthMetricCard(
                     label: 'Heart Rate',
-                    value: '72',
+                    value: _bpm,
                     unit: 'bpm',
                     icon: Icons.favorite_rounded,
                     accent: Colors.pink,
@@ -122,7 +178,8 @@ class PatientHomeTab extends StatelessWidget {
                     color: HealthColors.textPrimary)),
             const SizedBox(height: 16),
             _quickServicesGrid(context),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -132,11 +189,11 @@ class PatientHomeTab extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Column(
+        Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Hi, Emily!',
+              'Hi, $_userName!',
               style: TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.w900,
@@ -145,11 +202,11 @@ class PatientHomeTab extends StatelessWidget {
             ),
             SizedBox(height: 4),
             Text(
-              'Sat, 9 July',
-              style: TextStyle(
+              DateTime.now().toString().split(' ')[0], // Dynamic date placeholder
+              style: const TextStyle(
                 fontSize: 14,
+                color: Colors.grey,
                 fontWeight: FontWeight.w600,
-                color: HealthColors.textMuted,
               ),
             ),
           ],
@@ -172,13 +229,8 @@ class PatientHomeTab extends StatelessWidget {
   }
 
   Widget _quickServicesGrid(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 16,
-      crossAxisSpacing: 16,
-      childAspectRatio: 0.85,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _serviceTile(
             context,
@@ -186,6 +238,7 @@ class PatientHomeTab extends StatelessWidget {
             Icons.emergency_share_rounded,
             Colors.red,
             () => Navigator.pushNamed(context, EmergencyAlertScreen.routeName)),
+        const SizedBox(width: 20),
         _serviceTile(
             context,
             'Find Hospital',
@@ -193,8 +246,6 @@ class PatientHomeTab extends StatelessWidget {
             Colors.blue,
             () =>
                 Navigator.pushNamed(context, HospitalTrackerScreen.routeName)),
-        _serviceTile(context, 'Medication', Icons.medication_rounded,
-            Colors.orange, () => _showMedicationPopup(context)),
       ],
     );
   }
@@ -226,22 +277,6 @@ class PatientHomeTab extends StatelessWidget {
     );
   }
 
-  void _showMedicationPopup(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) => const GenericServicePopup(
-          title: 'Medication Schedule',
-          icon: Icons.medication_rounded,
-          color: Colors.orange,
-          items: [
-            'Aspirin (81mg) - 08:30 AM',
-            'Clopidogrel - 09:00 AM',
-            'Atorvastatin - 09:00 PM'
-          ]),
-    );
-  }
 
   void _showRecoveryPopup(BuildContext context) {
     showModalBottomSheet(

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'axon_theme.dart';
+import 'services/api_service.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/signup_screen.dart';
@@ -26,11 +30,42 @@ import 'screens/alert_detail_screen.dart';
 import 'screens/single_vital_detail_screen.dart';
 import 'screens/activity_detail_screen.dart';
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:camera/camera.dart';
+import 'firebase_options.dart';
 
+List<CameraDescription> cameras = [];
 
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: ".env");
+  
+  // Initialize Cameras
+  try {
+    cameras = await availableCameras();
+  } catch (e) {
+    print('Camera initialization failed: $e');
+  }
 
-void main() {
-  runApp(const AxonHealthApp());
+  // Initialize Firebase
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    print('Firebase initialized successfully');
+  } catch (e) {
+    print('Firebase initialization failed: $e');
+  }
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<ApiService>(create: (_) => ApiService()),
+        Provider<List<CameraDescription>>(create: (_) => cameras),
+      ],
+      child: const AxonHealthApp(),
+    ),
+  );
 }
 
 class AxonHealthApp extends StatelessWidget {
@@ -42,7 +77,9 @@ class AxonHealthApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Axon Health',
       theme: axonTheme(),
-      initialRoute: WelcomeScreen.routeName,
+      initialRoute: FirebaseAuth.instance.currentUser != null 
+          ? DashboardScreen.routeName 
+          : WelcomeScreen.routeName,
       routes: {
         WelcomeScreen.routeName: (_) => const WelcomeScreen(),
         LoginScreen.routeName: (_) => const LoginScreen(),

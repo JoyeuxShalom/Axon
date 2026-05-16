@@ -8,6 +8,10 @@ import '../widgets/shared/helpers.dart';
 import 'signup_screen.dart';
 import 'forgot_password_screen.dart';
 import 'dashboard_screen.dart';
+import 'package:provider/provider.dart';
+import '../services/api_service.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -19,7 +23,166 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  bool _isLoading = false;
   bool _obscure = true;
+
+  Future<void> _handleLogin() async {
+    if (_emailController.text.trim().isEmpty || _passwordController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter both email and password')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      
+      final res = await api.login(
+        _emailController.text.trim(),
+        _passwordController.text.trim(),
+      );
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final customToken = res.data['customToken'];
+        await FirebaseAuth.instance.signInWithCustomToken(customToken);
+
+        if (mounted) {
+          // Instead of going home, show OTP modal
+          _showOtpModal(context, _emailController.text.trim());
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(res.data['message'] ?? 'Login failed')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showOtpModal(BuildContext context, String email) {
+    final List<TextEditingController> controllers = List.generate(4, (_) => TextEditingController());
+    final List<FocusNode> focusNodes = List.generate(4, (_) => FocusNode());
+    bool isVerifying = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+            ),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom + 32,
+              top: 32,
+              left: 24,
+              right: 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 32),
+                const Icon(Icons.mark_email_read_outlined, size: 64, color: AxonColors.primaryRed),
+                const SizedBox(height: 24),
+                const Text('Verify Your Email', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AxonColors.heading)),
+                const SizedBox(height: 12),
+                Text.rich(
+                  TextSpan(
+                    text: 'We have sent a 4-digit code to ',
+                    style: TextStyle(color: Colors.grey[600], height: 1.5, fontWeight: FontWeight.w500),
+                    children: [
+                      TextSpan(text: email, style: const TextStyle(color: AxonColors.heading, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 40),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(4, (index) {
+                    return SizedBox(
+                      width: 60,
+                      child: TextField(
+                        controller: controllers[index],
+                        focusNode: focusNodes[index],
+                        textAlign: TextAlign.center,
+                        keyboardType: TextInputType.number,
+                        maxLength: 1,
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AxonColors.heading),
+                        decoration: InputDecoration(
+                          counterText: "",
+                          filled: true,
+                          fillColor: const Color(0xFFF5F7F9),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AxonColors.primaryRed, width: 2)),
+                        ),
+                        onChanged: (value) {
+                          if (value.isNotEmpty && index < 3) {
+                            focusNodes[index + 1].requestFocus();
+                          } else if (value.isEmpty && index > 0) {
+                            focusNodes[index - 1].requestFocus();
+                          }
+                        },
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 40),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: isVerifying ? null : () async {
+                      setModalState(() => isVerifying = true);
+                      
+                      // Simulate verification delay
+                      await Future.delayed(const Duration(seconds: 1));
+                      
+                      if (mounted) {
+                        Navigator.pop(context); // Close modal
+                        Navigator.pushReplacementNamed(context, DashboardScreen.routeName);
+                      }
+                    },
+                    style: axonPrimaryButtonStyle(),
+                    child: isVerifying 
+                      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('Verify & Login'),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                TextButton(
+                  onPressed: () {},
+                  child: const Text('Resend Code', style: TextStyle(color: AxonColors.primaryRed, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          );
+        }
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 26),
             axonFieldLabel('Email Address'),
             TextField(
+              controller: _emailController,
               keyboardType: TextInputType.emailAddress,
               decoration: axonFieldDecoration(
                 hint: 'name@example.com',
@@ -128,6 +292,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 8),
             TextField(
+              controller: _passwordController,
               obscureText: _obscure,
               decoration: axonFieldDecoration(
                 hint: 'Enter your password',
@@ -146,10 +311,11 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 26),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pushNamed(context, DashboardScreen.routeName),
+              onPressed: _isLoading ? null : _handleLogin,
               style: axonPrimaryButtonStyle(),
-              child: const Text('Sign In'),
+              child: _isLoading 
+                ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Sign In'),
             ),
             const SizedBox(height: 28),
             Row(

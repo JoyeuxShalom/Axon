@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../axon_theme.dart';
+import 'package:provider/provider.dart';
+import '../../services/api_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class PatientDeviceStatusTab extends StatefulWidget {
   const PatientDeviceStatusTab({super.key});
@@ -12,6 +15,8 @@ class PatientDeviceStatusTab extends StatefulWidget {
 class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
+  String _patientName = 'Loading...';
+  String _patientId = '---';
 
   @override
   void initState() {
@@ -20,6 +25,23 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
+    _loadPatientData();
+  }
+
+  Future<void> _loadPatientData() async {
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final res = await api.getProfile();
+      if (res.statusCode == 200) {
+        setState(() {
+          _patientName = res.data['name'] ?? 'Patient';
+          // Use UID as ID fallback or take it from profile if exists
+          _patientId = '#${FirebaseAuth.instance.currentUser?.uid.substring(0, 6).toUpperCase() ?? "0000"}';
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading patient data: $e');
+    }
   }
 
   @override
@@ -42,14 +64,28 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
                 children: [
                   const Icon(Icons.monitor_heart_rounded, color: AxonColors.heading, size: 28),
                   const SizedBox(width: 12),
-                  const Text(
-                    'LIVE MONITOR',
-                    style: TextStyle(
-                      color: AxonColors.heading,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'LIVE MONITOR',
+                        style: TextStyle(
+                          color: AxonColors.heading,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Patient: $_patientName | ID: $_patientId',
+                        style: TextStyle(
+                          color: AxonColors.bodyGrey.withOpacity(0.7),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                   const Spacer(),
                   Container(
@@ -87,23 +123,23 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
                     child: Column(
                       children: [
                         _buildMonitorRow(
-                          label: 'ECG',
+                          label: '$_patientName - ECG',
                           value: '72',
                           unit: 'BPM',
-                          color: const Color(0xFF2E7D32), // Darker Medical Green for light mode
+                          color: const Color(0xFF2E7D32),
                           waveType: WaveType.ecg,
                         ),
                         const Divider(color: Colors.black12, height: 1),
                         _buildMonitorRow(
-                          label: 'SpO2',
+                          label: '$_patientName - SpO2',
                           value: '98',
                           unit: '%',
-                          color: const Color(0xFFB8860B), // Darker Medical Gold
+                          color: const Color(0xFFB8860B),
                           waveType: WaveType.pleth,
                         ),
                         const Divider(color: Colors.black12, height: 1),
                         _buildMonitorRow(
-                          label: 'NIBP',
+                          label: '$_patientName - BP',
                           value: '120/80',
                           unit: 'mmHg',
                           color: AxonColors.primaryRed,
@@ -123,9 +159,9 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _statusItem('DEVICE', 'AXON-PRO-1', Icons.link_rounded),
-                  _statusItem('SIGNAL', 'STABLE', Icons.wifi_tethering_rounded),
-                  _statusItem('BATTERY', '84%', Icons.battery_charging_full_rounded),
+                  _statusItem(context, 'DEVICE', 'AXON-PRO-1', Icons.link_rounded),
+                  _statusItem(context, 'SIGNAL', 'STABLE', Icons.wifi_tethering_rounded),
+                  _statusItem(context, 'BATTERY', '84%', Icons.battery_charging_full_rounded),
                 ],
               ),
             ),
@@ -165,7 +201,7 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
           
           // Data Area
           Container(
-            width: 120,
+            width: 150, // Increased from 120
             padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -180,13 +216,16 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
                     letterSpacing: 1,
                   ),
                 ),
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 32,
-                    height: 1.1,
+                FittedBox( // Wrap in FittedBox to handle potential overflow
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 28, // Reduced from 32
+                      height: 1.1,
+                    ),
                   ),
                 ),
                 Text(
@@ -205,20 +244,138 @@ class _PatientDeviceStatusTabState extends State<PatientDeviceStatusTab>
     );
   }
 
-  Widget _statusItem(String label, String value, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, color: AxonColors.bodyGrey, size: 14),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _statusItem(BuildContext context, String label, String value, IconData icon) {
+    return GestureDetector(
+      onTap: () {
+        if (label == 'DEVICE') _showDeviceDetails(context);
+        if (label == 'SIGNAL') _showSignalDetails(context);
+        if (label == 'BATTERY') _showBatteryDetails(context);
+      },
+      child: Row(
+        children: [
+          Icon(icon, color: AxonColors.bodyGrey, size: 14),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: TextStyle(color: AxonColors.bodyGrey.withOpacity(0.6), fontSize: 8, fontWeight: FontWeight.w900)),
+              Text(value, style: const TextStyle(color: AxonColors.heading, fontSize: 10, fontWeight: FontWeight.w800)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeviceDetails(BuildContext context) {
+    _showStatusPopup(
+      context,
+      title: 'Device Information',
+      icon: Icons.developer_board_rounded,
+      color: Colors.blue,
+      details: [
+        {'Model': 'AXON-PRO-V1'},
+        {'Serial': 'AX9902-88B1-X'},
+        {'Firmware': 'v2.4.1 (Stable)'},
+        {'Hardware': 'Medical Grade Rev.C'},
+        {'Connected via': 'Bluetooth Low Energy 5.2'},
+      ],
+    );
+  }
+
+  void _showSignalDetails(BuildContext context) {
+    _showStatusPopup(
+      context,
+      title: 'Signal Stability',
+      icon: Icons.wifi_tethering_rounded,
+      color: Colors.green,
+      details: [
+        {'Status': 'Excellent'},
+        {'Strength': '-42 dBm'},
+        {'Frequency': '2.4 GHz'},
+        {'Packet Loss': '0.001%'},
+        {'Latency': '12ms'},
+      ],
+    );
+  }
+
+  void _showBatteryDetails(BuildContext context) {
+    _showStatusPopup(
+      context,
+      title: 'Battery Diagnostics',
+      icon: Icons.battery_charging_full_rounded,
+      color: Colors.orange,
+      details: [
+        {'Capacity': '84% Remaining'},
+        {'Health': 'Excellent (98%)'},
+        {'Est. Life': '14 Hours 22 Mins'},
+        {'Voltage': '3.8V'},
+        {'Temperature': '28.4°C'},
+      ],
+    );
+  }
+
+  void _showStatusPopup(BuildContext context, {required String title, required IconData icon, required Color color, required List<Map<String, String>> details}) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(color: AxonColors.bodyGrey.withOpacity(0.6), fontSize: 8, fontWeight: FontWeight.w900)),
-            Text(value, style: const TextStyle(color: AxonColors.heading, fontSize: 10, fontWeight: FontWeight.w800)),
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(16)),
+                  child: Icon(icon, color: color, size: 28),
+                ),
+                const SizedBox(width: 16),
+                Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AxonColors.heading)),
+              ],
+            ),
+            const SizedBox(height: 24),
+            ...details.map((detail) {
+              final key = detail.keys.first;
+              final val = detail.values.first;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(key, style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.w600, fontSize: 14)),
+                    Text(val, style: const TextStyle(color: AxonColors.heading, fontWeight: FontWeight.w800, fontSize: 14)),
+                  ],
+                ),
+              );
+            }).toList(),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: color.withOpacity(0.1),
+                  foregroundColor: color,
+                  elevation: 0,
+                  minimumSize: const Size.fromHeight(56),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                child: const Text('CLOSE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              ),
+            ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -1,12 +1,63 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../services/api_service.dart';
 import '../../axon_theme.dart';
 import '../shared/health_colors.dart';
 
-class RecoveryProgressCard extends StatelessWidget {
+class RecoveryProgressCard extends StatefulWidget {
   const RecoveryProgressCard({super.key});
 
   @override
+  State<RecoveryProgressCard> createState() => _RecoveryProgressCardState();
+}
+
+class _RecoveryProgressCardState extends State<RecoveryProgressCard> {
+  double _progress = 0.0;
+  int _recordsToday = 0;
+  final int _dailyGoal = 5; // Goal of 5 readings per day
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProgress();
+  }
+
+  Future<void> _loadProgress() async {
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final res = await api.getHistory(user.uid, limit: 10);
+        if (res.statusCode == 200) {
+          final history = res.data as List;
+          // Count records from today
+          final now = DateTime.now();
+          final todayRecords = history.where((e) {
+            final date = DateTime.parse(e['timestamp']);
+            return date.day == now.day && date.month == now.month && date.year == now.year;
+          }).length;
+
+          setState(() {
+            _recordsToday = todayRecords;
+            _progress = (todayRecords / _dailyGoal).clamp(0.0, 1.0);
+            _isLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error loading progress: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final int percent = (_progress * 100).toInt();
+    final int remaining = _dailyGoal - _recordsToday;
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -14,7 +65,9 @@ class RecoveryProgressCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(32),
         border: Border.all(color: Colors.black12),
       ),
-      child: Row(
+      child: _isLoading 
+      ? const SizedBox(height: 100, child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+      : Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Column(
@@ -31,8 +84,8 @@ class RecoveryProgressCard extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('76%',
-                      style: TextStyle(
+                  Text('$percent%',
+                      style: const TextStyle(
                           color: HealthColors.accentGreen,
                           fontWeight: FontWeight.w800,
                           fontSize: 16)),
@@ -48,8 +101,9 @@ class RecoveryProgressCard extends StatelessWidget {
                   color: Colors.black.withOpacity(0.05),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text('24% left',
-                    style: TextStyle(
+                child: Text(
+                    remaining > 0 ? '$remaining readings left' : 'Goal achieved!',
+                    style: const TextStyle(
                         color: HealthColors.textPrimary,
                         fontWeight: FontWeight.w700,
                         fontSize: 12)),
@@ -66,7 +120,7 @@ class RecoveryProgressCard extends StatelessWidget {
                     width: 90,
                     height: 90,
                     child: CircularProgressIndicator(
-                      value: 0.76,
+                      value: _progress,
                       strokeWidth: 10,
                       backgroundColor: Colors.black12,
                       valueColor: const AlwaysStoppedAnimation<Color>(
@@ -74,10 +128,10 @@ class RecoveryProgressCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Center(
+                Center(
                   child: Text(
-                    '76%',
-                    style: TextStyle(
+                    '$percent%',
+                    style: const TextStyle(
                         color: HealthColors.textPrimary,
                         fontSize: 20,
                         fontWeight: FontWeight.w900),

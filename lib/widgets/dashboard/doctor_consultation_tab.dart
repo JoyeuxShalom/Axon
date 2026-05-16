@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../axon_theme.dart';
 import '../shared/helpers.dart';
 import 'consultation_tile.dart';
@@ -7,9 +8,40 @@ import '../../screens/health_reports_screen.dart';
 import '../../screens/alerts_history_screen.dart';
 import '../../screens/live_vitals_screen.dart';
 import '../../screens/emergency_alert_screen.dart';
+import '../../services/api_service.dart';
 
-class DoctorConsultationTab extends StatelessWidget {
+class DoctorConsultationTab extends StatefulWidget {
   const DoctorConsultationTab({super.key});
+
+  @override
+  State<DoctorConsultationTab> createState() => _DoctorConsultationTabState();
+}
+
+class _DoctorConsultationTabState extends State<DoctorConsultationTab> {
+  List<dynamic> _doctors = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDoctors();
+  }
+
+  Future<void> _loadDoctors() async {
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final res = await api.getSpecialists();
+      if (res.statusCode == 200) {
+        setState(() {
+          _doctors = res.data;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('Error loading doctors: $e');
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +83,9 @@ class DoctorConsultationTab extends StatelessWidget {
             hint: 'Find a specialist or doctor...',
             prefix: const Icon(Icons.search_rounded),
           ),
+          onSubmitted: (val) {
+            // Optional: Filter doctors locally or call API
+          },
         ),
         const SizedBox(height: 24),
         const Text('Explore Specialties',
@@ -120,37 +155,26 @@ class DoctorConsultationTab extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         sectionCard(
-          title: 'Upcoming',
-          subtitle: 'Your next consultation',
-          trailing: TextButton(onPressed: () {}, child: const Text('See all')),
-          child: const ConsultationTile(
-            doctor: 'Dr. James Wilson',
-            specialty: 'Neurologist',
-            time: 'Today • 10:30 AM',
-            status: 'Online',
-          ),
-        ),
-        const SizedBox(height: 12),
-        sectionCard(
           title: 'Available Doctors',
           subtitle: 'Tap book to schedule',
-          child: const Column(
-            children: [
-              ConsultationTile(
-                doctor: 'Dr. Sarah Jenkins',
-                specialty: 'Cardiologist',
-                time: '4.9 (120 reviews)',
-                status: 'Book',
+          child: _isLoading 
+            ? const Center(child: Padding(
+                padding: EdgeInsets.all(20.0),
+                child: CircularProgressIndicator(),
+              ))
+            : Column(
+                children: _doctors.isEmpty 
+                  ? [const Text('No doctors available', style: TextStyle(color: Colors.grey))]
+                  : _doctors.map((doc) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: ConsultationTile(
+                        doctor: doc['name'] ?? 'Doctor',
+                        specialty: doc['specialty'] ?? 'Specialist',
+                        time: '${doc['rating'] ?? '5.0'} (${doc['reviews'] ?? '0'} reviews)',
+                        status: 'Book',
+                      ),
+                    )).toList(),
               ),
-              SizedBox(height: 10),
-              ConsultationTile(
-                doctor: 'Dr. Michael C',
-                specialty: 'General Practitioner',
-                time: '4.8 (99 reviews)',
-                status: 'Book',
-              ),
-            ],
-          ),
         ),
       ],
     );

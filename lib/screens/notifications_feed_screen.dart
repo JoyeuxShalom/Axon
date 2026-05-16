@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
-import 'dart:ui';
+import 'package:provider/provider.dart';
+import '../services/api_service.dart';
+import '../widgets/shared/helpers.dart';
 import '../axon_theme.dart';
 
-class NotificationsFeedScreen extends StatelessWidget {
+class NotificationsFeedScreen extends StatefulWidget {
   final VoidCallback? onBack;
   const NotificationsFeedScreen({super.key, this.onBack});
 
   static const routeName = '/notifications-feed';
+
+  @override
+  State<NotificationsFeedScreen> createState() => _NotificationsFeedScreenState();
+}
+
+class _NotificationsFeedScreenState extends State<NotificationsFeedScreen> {
+  bool _isMarkingRead = false;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +28,7 @@ class NotificationsFeedScreen extends StatelessWidget {
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: AxonColors.heading),
-            onPressed: onBack ??
+            onPressed: widget.onBack ??
                 () {
                   if (Navigator.of(context).canPop()) {
                     Navigator.of(context).pop();
@@ -33,10 +42,13 @@ class NotificationsFeedScreen extends StatelessWidget {
                   color: AxonColors.heading)),
           centerTitle: true,
           actions: [
-            IconButton(
-              icon: const Icon(Icons.check_box_outlined, color: AxonColors.heading),
-              onPressed: () {},
-            ),
+            if (_isMarkingRead)
+              const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+            else
+              IconButton(
+                icon: const Icon(Icons.check_box_outlined, color: AxonColors.heading),
+                onPressed: _markAllAsRead,
+              ),
             const SizedBox(width: 8),
           ],
           bottom: const TabBar(
@@ -54,75 +66,101 @@ class NotificationsFeedScreen extends StatelessWidget {
         ),
         body: TabBarView(
           children: [
-            _buildNotificationList(),
-            _buildNotificationList(filter: 'Health'),
-            _buildNotificationList(filter: 'System'),
+            _NotificationList(filter: null),
+            _NotificationList(filter: 'health'),
+            _NotificationList(filter: 'system'),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildNotificationList({String? filter}) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      children: [
-        const Text('Today',
-            style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-                color: AxonColors.heading)),
-        const SizedBox(height: 16),
-        const _NotificationFeedTile(
-          icon: Icons.monitor_heart_rounded,
-          color: Colors.red,
-          title: 'High Heart Rate Detected',
-          subtitle:
-              'Your resting heart rate is 105 bpm. Please sit down and try deep breathing exercises.',
-          time: '10m ago',
-          isCritical: true,
-        ),
-        const _NotificationFeedTile(
-          icon: Icons.medication_rounded,
-          color: Colors.blueGrey,
-          title: 'Medication Reminder',
-          subtitle:
-              'It\'s time for your morning dose of Atorvastatin. Take with water.',
-          time: '2h ago',
-        ),
-        const SizedBox(height: 32),
-        const Text('Yesterday',
-            style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-                color: AxonColors.heading)),
-        const SizedBox(height: 16),
-        const _NotificationFeedTile(
-          icon: Icons.location_on_rounded,
-          color: Colors.blue,
-          title: 'Daily Health Insight',
-          subtitle:
-              'You\'ve reached your step goal 3 days in a row! Keeping active reduces stroke risk.',
-          time: 'Yesterday',
-        ),
-        const _NotificationFeedTile(
-          icon: Icons.settings_rounded,
-          color: Colors.blueGrey,
-          title: 'System Update',
-          subtitle:
-              'StrokeGuard version 2.4.0 is now live with improved blood pressure tracking.',
-          time: 'Yesterday',
-        ),
-        const _NotificationFeedTile(
-          icon: Icons.description_rounded,
-          color: Colors.green,
-          title: 'Weekly Health Report',
-          subtitle:
-              'Your weekly summary is ready. You had optimal BP readings for 6 out of 7 days.',
-          time: '2 days ago',
-        ),
-      ],
+  Future<void> _markAllAsRead() async {
+    setState(() => _isMarkingRead = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      await api.markAllNotificationsAsRead();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('All notifications marked as read')),
+        );
+      }
+    } catch (e) {
+      print('Error marking all as read: $e');
+    } finally {
+      if (mounted) setState(() => _isMarkingRead = false);
+    }
+  }
+}
+
+class _NotificationList extends StatelessWidget {
+  final String? filter;
+  const _NotificationList({this.filter});
+
+  @override
+  Widget build(BuildContext context) {
+    final api = Provider.of<ApiService>(context);
+    
+    return FutureBuilder(
+      future: api.getNotifications(type: filter),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        
+        if (snapshot.hasError) {
+          return Center(child: Text('Error: ${snapshot.error}'));
+        }
+
+        final notifications = snapshot.data?.data as List? ?? [];
+        
+        if (notifications.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.notifications_off_outlined, size: 64, color: Colors.grey.shade300),
+                const SizedBox(height: 16),
+                const Text('No notifications yet', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          itemCount: notifications.length,
+          itemBuilder: (context, index) {
+            final n = notifications[index];
+            return _NotificationFeedTile(
+              icon: _getIconForType(n['type']),
+              color: _getColorForType(n['type']),
+              title: n['title'] ?? 'Notification',
+              subtitle: n['message'] ?? '',
+              time: formatTimestamp(n['timestamp']),
+              isCritical: n['isCritical'] ?? false,
+              isRead: n['isRead'] ?? false,
+            );
+          },
+        );
+      },
     );
+  }
+
+  IconData _getIconForType(String? type) {
+    switch (type) {
+      case 'health': return Icons.monitor_heart_rounded;
+      case 'system': return Icons.settings_rounded;
+      default: return Icons.notifications_rounded;
+    }
+  }
+
+  Color _getColorForType(String? type) {
+    switch (type) {
+      case 'health': return Colors.red;
+      case 'system': return Colors.blueGrey;
+      default: return Colors.blue;
+    }
   }
 }
 
@@ -133,6 +171,7 @@ class _NotificationFeedTile extends StatelessWidget {
   final String subtitle;
   final String time;
   final bool isCritical;
+  final bool isRead;
 
   const _NotificationFeedTile({
     required this.icon,
@@ -141,6 +180,7 @@ class _NotificationFeedTile extends StatelessWidget {
     required this.subtitle,
     required this.time,
     this.isCritical = false,
+    this.isRead = false,
   });
 
   @override
@@ -151,6 +191,13 @@ class _NotificationFeedTile extends StatelessWidget {
         color: isCritical ? Colors.red.shade50.withOpacity(0.5) : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.black.withOpacity(0.05)),
+        boxShadow: isRead ? null : [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          )
+        ],
       ),
       child: Stack(
         children: [
@@ -188,12 +235,29 @@ class _NotificationFeedTile extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: AxonColors.heading,
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Text(
+                                  title,
+                                  style: TextStyle(
+                                    fontWeight: isRead ? FontWeight.w700 : FontWeight.w900,
+                                    fontSize: 15,
+                                    color: AxonColors.heading,
+                                  ),
+                                ),
+                                if (!isRead) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: AxonColors.primaryRed,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                           Text(
@@ -209,9 +273,9 @@ class _NotificationFeedTile extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AxonColors.bodyGrey,
+                          color: isRead ? AxonColors.bodyGrey : AxonColors.heading.withOpacity(0.8),
                           height: 1.4,
                         ),
                       ),

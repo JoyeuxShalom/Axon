@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 import '../axon_theme.dart';
+import '../services/api_service.dart';
 import '../widgets/shared/helpers.dart';
+import 'dashboard_screen.dart';
 import 'login_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -14,8 +19,93 @@ class SignUpScreen extends StatefulWidget {
 }
 
 class _SignUpScreenState extends State<SignUpScreen> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmController = TextEditingController();
+
   bool _obscure1 = true;
   bool _obscure2 = true;
+  bool _isLoading = false;
+
+  Future<void> _handleSignUp() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+    final confirm = _confirmController.text.trim();
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill in all fields')),
+      );
+      return;
+    }
+
+    if (password != confirm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Passwords do not match')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+
+      // 1. Call Backend Register
+      final res = await api.register({
+        'fullName': name,
+        'email': email,
+        'password': password,
+        'deviceId': 'mobile-device', // Mock for now
+      });
+
+      if (res.statusCode == 201) {
+        // Check if Firebase is initialized
+        if (Firebase.apps.isEmpty) {
+          throw Exception("Firebase is not initialized. Please run 'flutterfire configure' or provide firebase_options.dart");
+        }
+
+        // 2. Sign In client-side
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        if (mounted) {
+          Navigator.pushReplacementNamed(context, DashboardScreen.routeName);
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(res.data['message'] ?? 'Registration failed')),
+          );
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message ?? 'Registration failed')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +159,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             const SizedBox(height: 24),
             axonFieldLabel('Full Name'),
             TextField(
+              controller: _nameController,
               decoration: axonFieldDecoration(
                 hint: 'Enter your full name',
                 prefix: Icon(Icons.person_outline_rounded,
@@ -78,6 +169,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             const SizedBox(height: 18),
             axonFieldLabel('Email Address'),
             TextField(
+              controller: _emailController,
               keyboardType: TextInputType.emailAddress,
               decoration: axonFieldDecoration(
                 hint: 'email@example.com',
@@ -88,6 +180,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             const SizedBox(height: 18),
             axonFieldLabel('Password'),
             TextField(
+              controller: _passwordController,
               obscureText: _obscure1,
               decoration: axonFieldDecoration(
                 hint: 'Create a strong password',
@@ -107,6 +200,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             const SizedBox(height: 18),
             axonFieldLabel('Confirm Password'),
             TextField(
+              controller: _confirmController,
               obscureText: _obscure2,
               decoration: axonFieldDecoration(
                 hint: 'Re-enter your password',
@@ -125,10 +219,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ),
             const SizedBox(height: 26),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pushNamed(context, LoginScreen.routeName),
+              onPressed: _isLoading ? null : _handleSignUp,
               style: axonPrimaryButtonStyle(),
-              child: const Text('Create Account'),
+              child: _isLoading 
+                ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Create Account'),
             ),
             const SizedBox(height: 20),
             Text.rich(

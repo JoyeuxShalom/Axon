@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../axon_theme.dart';
 import '../../screens/alert_detail_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class EmbeddedAlertsHistoryTab extends StatefulWidget {
   final VoidCallback onBack;
@@ -128,12 +129,106 @@ class _EmbeddedAlertsHistoryTabState extends State<EmbeddedAlertsHistoryTab> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {},
+        onPressed: () => _showAddManualAlertSheet(context),
         backgroundColor: AxonColors.primaryRed,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: const Icon(Icons.add, color: Colors.white, size: 30),
       ),
+    );
+  }
+
+  void _showAddManualAlertSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom + 32,
+          top: 32,
+          left: 24,
+          right: 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 24),
+            const Text('Log Manual Incident', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AxonColors.heading)),
+            const SizedBox(height: 8),
+            const Text('Record a health event that was not automatically detected.', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 32),
+            
+            _textFieldLabel('Incident Title'),
+            TextField(
+              decoration: _inputDecoration('e.g., Shortness of breath'),
+            ),
+            const SizedBox(height: 20),
+            
+            _textFieldLabel('Severity Level'),
+            DropdownButtonFormField<String>(
+              decoration: _inputDecoration('Select severity'),
+              items: ['Low Risk', 'Warning', 'Critical'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+              onChanged: (v) {},
+            ),
+            const SizedBox(height: 20),
+            
+            _textFieldLabel('Description & Symptoms'),
+            TextField(
+              maxLines: 3,
+              decoration: _inputDecoration('Describe how you feel...'),
+            ),
+            const SizedBox(height: 40),
+            
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Manual incident logged successfully'),
+                    backgroundColor: Colors.green,
+                  ));
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AxonColors.primaryRed,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(56),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 0,
+                ),
+                child: const Text('Save Record', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _textFieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(
+        text,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AxonColors.heading),
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: const Color(0xFFF5F7F9),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     );
   }
 
@@ -149,7 +244,7 @@ class _EmbeddedAlertsHistoryTabState extends State<EmbeddedAlertsHistoryTab> {
         children: [
           IconButton(
             onPressed: widget.onBack,
-            icon: const Icon(Icons.menu_rounded, color: AxonColors.heading, size: 28),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AxonColors.heading, size: 22),
           ),
           // "VITAL PULSE" branding removed per user request
           const Spacer(),
@@ -387,7 +482,7 @@ class _EmbeddedAlertsHistoryTabState extends State<EmbeddedAlertsHistoryTab> {
                             shape: BoxShape.circle,
                           ),
                           child: IconButton(
-                            onPressed: () {},
+                            onPressed: () => _showShareSheet(context, title, description),
                             icon: const Icon(Icons.share_outlined, size: 18, color: Colors.blueGrey),
                           ),
                         ),
@@ -419,6 +514,142 @@ class _EmbeddedAlertsHistoryTabState extends State<EmbeddedAlertsHistoryTab> {
           letterSpacing: 0.5,
         ),
       ),
+    );
+  }
+  void _showShareSheet(BuildContext context, String title, String desc) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 24),
+            const Text('Share Alert Details', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AxonColors.heading)),
+            const SizedBox(height: 8),
+            Text('Select who you want to share this health alert with.', style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.w500)),
+            const SizedBox(height: 32),
+            _shareOption(context, 'Family Members', Icons.family_restroom_rounded, Colors.blue, title, desc),
+            _shareOption(context, 'Primary Doctor', Icons.medical_services_rounded, Colors.red, title, desc),
+            _shareOption(context, 'Friends', Icons.people_rounded, Colors.orange, title, desc),
+            _shareOption(context, 'Others', Icons.more_horiz_rounded, Colors.teal, title, desc),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shareOption(BuildContext context, String title, IconData icon, Color color, String alertTitle, String alertDesc) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, color: color, size: 22),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AxonColors.heading)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+      onTap: () {
+        Navigator.pop(context);
+        _showShareChannelsSheet(context, title, alertTitle, alertDesc);
+      },
+    );
+  }
+
+  void _showShareChannelsSheet(BuildContext context, String recipient, String title, String desc) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 24),
+            Text('Share with $recipient', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AxonColors.heading)),
+            const SizedBox(height: 8),
+            const Text('Choose your preferred communication channel.', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 32),
+            _channelTile(context, 'WhatsApp', Icons.chat_bubble_rounded, const Color(0xFF25D366), recipient, title, desc),
+            _channelTile(context, 'Email Address', Icons.email_rounded, Colors.blue.shade700, recipient, title, desc),
+            _channelTile(context, 'Phone (SMS)', Icons.sms_rounded, Colors.orange.shade700, recipient, title, desc),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: axonPrimaryButtonStyle().copyWith(
+                  backgroundColor: WidgetStateProperty.all(Colors.grey.shade100),
+                  foregroundColor: WidgetStateProperty.all(AxonColors.heading),
+                ),
+                child: const Text('Back'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _channelTile(BuildContext context, String name, IconData icon, Color color, String recipient, String alertTitle, String alertDesc) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+      leading: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, color: color, size: 22),
+      ),
+      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+      trailing: const Icon(Icons.send_rounded, color: AxonColors.primaryRed, size: 20),
+      onTap: () async {
+        Navigator.pop(context);
+        
+        final String message = "Axon Health Alert: $alertTitle\n\nDetails: $alertDesc\n\nShared with $recipient.";
+        Uri? url;
+
+        if (name == 'WhatsApp') {
+          url = Uri.parse("whatsapp://send?text=${Uri.encodeComponent(message)}");
+        } else if (name == 'Email Address') {
+          url = Uri.parse("mailto:?subject=${Uri.encodeComponent("Axon Health Alert: $alertTitle")}&body=${Uri.encodeComponent(message)}");
+        } else if (name == 'Phone (SMS)') {
+          url = Uri.parse("sms:?body=${Uri.encodeComponent(message)}");
+        }
+
+        if (url != null) {
+          if (await canLaunchUrl(url)) {
+            await launchUrl(url);
+          } else {
+            // Fallback for web or if protocol fails
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('Could not launch $name. Check if the app is installed.'),
+              backgroundColor: Colors.red.shade700,
+            ));
+          }
+        }
+      },
     );
   }
 }

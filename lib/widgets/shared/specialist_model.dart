@@ -17,6 +17,18 @@ class Specialist {
     required this.imagePath,
     required this.description,
   });
+
+  factory Specialist.fromJson(Map<String, dynamic> json) {
+    return Specialist(
+      name: json['name'] ?? 'Unknown Doctor',
+      specialty: json['specialty'] ?? 'Specialist',
+      rating: (json['rating'] ?? 0.0).toString(),
+      reviews: (json['reviews'] ?? 0).toString(),
+      experience: json['experience'] ?? 'N/A',
+      imagePath: json['imagePath'] ?? '',
+      description: json['description'] ?? '',
+    );
+  }
 }
 
 const List<Specialist> neuroSpecialists = [

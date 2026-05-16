@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../widgets/dashboard/patient_device_status_tab.dart'; 
 import '../axon_theme.dart';
 import '../widgets/dashboard/share_report_sheet.dart';
+import 'package:provider/provider.dart';
+import '../services/api_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class SingleVitalDetailScreen extends StatefulWidget {
   static const routeName = '/single-vital-detail';
@@ -29,6 +32,8 @@ class SingleVitalDetailScreen extends StatefulWidget {
 class _SingleVitalDetailScreenState extends State<SingleVitalDetailScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
+  String _patientName = 'Loading...';
+  String _patientId = '---';
 
   @override
   void initState() {
@@ -37,6 +42,22 @@ class _SingleVitalDetailScreenState extends State<SingleVitalDetailScreen>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
+    _loadPatientData();
+  }
+
+  Future<void> _loadPatientData() async {
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final res = await api.getProfile();
+      if (res.statusCode == 200) {
+        setState(() {
+          _patientName = res.data['name'] ?? 'Patient';
+          _patientId = '#${FirebaseAuth.instance.currentUser?.uid.substring(0, 6).toUpperCase() ?? "0000"}';
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading patient data: $e');
+    }
   }
 
   @override
@@ -106,9 +127,9 @@ class _SingleVitalDetailScreenState extends State<SingleVitalDetailScreen>
                   letterSpacing: 1,
                 ),
               ),
-              const Text(
-                'Patient: Emily Doe | ID: #8821-X',
-                style: TextStyle(
+              Text(
+                'Patient: $_patientName | ID: $_patientId',
+                style: const TextStyle(
                   color: AxonColors.bodyGrey,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,

@@ -73,15 +73,20 @@ class HealthMetricCard extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    value,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w900,
-                      color: HealthColors.textPrimary,
-                      letterSpacing: -1,
-                      height: 1.1,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.center,
+                      softWrap: false,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                        color: HealthColors.textPrimary,
+                        letterSpacing: -1,
+                        height: 1.1,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 2),

@@ -1,10 +1,45 @@
 import 'package:flutter/material.dart';
 import '../axon_theme.dart';
 
-class HospitalTrackerScreen extends StatelessWidget {
+import 'package:provider/provider.dart';
+import '../services/api_service.dart';
+
+class HospitalTrackerScreen extends StatefulWidget {
   const HospitalTrackerScreen({super.key});
 
   static const routeName = '/hospital-tracker';
+
+  @override
+  State<HospitalTrackerScreen> createState() => _HospitalTrackerScreenState();
+}
+
+class _HospitalTrackerScreenState extends State<HospitalTrackerScreen> {
+  bool _isLoading = true;
+  List<dynamic> _hospitals = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchHospitals();
+  }
+
+  Future<void> _fetchHospitals() async {
+    setState(() => _isLoading = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      // Mock location for demo (NYC area)
+      final response = await api.searchNearbyHospitals(40.7128, -74.0060);
+      if (response.statusCode == 200) {
+        setState(() {
+          _hospitals = response.data;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('Error fetching hospitals: $e');
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,40 +81,29 @@ class HospitalTrackerScreen extends StatelessWidget {
           ),
           Expanded(
             flex: 3,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                const Text('3 Centers Found',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        color: AxonColors.heading)),
-                const SizedBox(height: 16),
-                _hospitalTile(
-                  'Mount Sinai Hospital',
-                  '0.8 miles away',
-                  '24/7 Stroke Unit • JCI Accredited',
-                  '5 mins drive',
-                  Colors.green,
+            child: _isLoading 
+              ? const Center(child: CircularProgressIndicator(color: AxonColors.primaryRed))
+              : ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Text('${_hospitals.length} Centers Found',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: AxonColors.heading)),
+                    const SizedBox(height: 16),
+                    ..._hospitals.map((h) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _hospitalTile(
+                        h['name'] ?? 'Unknown Hospital',
+                        h['distance'] ?? '',
+                        h['description'] ?? 'Stroke Center',
+                        h['driveTime'] ?? '',
+                        Colors.blue,
+                      ),
+                    )).toList(),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _hospitalTile(
-                  'NYC Health + Hospitals',
-                  '1.2 miles away',
-                  'Universal Care • Public Service',
-                  '8 mins drive',
-                  Colors.blue,
-                ),
-                const SizedBox(height: 12),
-                _hospitalTile(
-                  'Lenox Hill Hospital',
-                  '2.4 miles away',
-                  'Specialized Neurology Dept.',
-                  '15 mins drive',
-                  Colors.orange,
-                ),
-              ],
-            ),
           )
         ],
       ),

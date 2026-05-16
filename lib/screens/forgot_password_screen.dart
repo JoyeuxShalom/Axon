@@ -1,13 +1,60 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:provider/provider.dart';
 import '../axon_theme.dart';
+import '../services/api_service.dart';
 import 'login_screen.dart';
-import 'verification_screen.dart';
+import 'success_screen.dart';
 
-class ForgotPasswordScreen extends StatelessWidget {
+class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   static const routeName = '/forgot';
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final TextEditingController _emailController = TextEditingController();
+  bool _isLoading = false;
+
+  Future<void> _handleReset() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your email')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      await api.forgotPassword(email);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reset link sent to your email!')),
+        );
+        Navigator.pushReplacementNamed(context, SuccessScreen.routeName);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +79,7 @@ class ForgotPasswordScreen extends StatelessWidget {
                 decoration: const BoxDecoration(
                   color: AxonColors.iconPinkBg,
                   shape: BoxShape.circle,
-                ),
+                 ),
                 child: const Icon(Icons.lock_reset_rounded,
                     color: AxonColors.primaryRed, size: 44),
               ),
@@ -49,7 +96,7 @@ class ForgotPasswordScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'Enter your registered email address below. We\'ll send you a 6-digit recovery code to verify your account.',
+              'Enter your registered email address below. We\'ll send you a password recovery link to your inbox.',
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 15, height: 1.5, color: AxonColors.bodyGrey),
@@ -57,6 +104,7 @@ class ForgotPasswordScreen extends StatelessWidget {
             const SizedBox(height: 28),
             axonFieldLabel('Email Address'),
             TextField(
+              controller: _emailController,
               keyboardType: TextInputType.emailAddress,
               decoration: axonFieldDecoration(
                 hint: 'example@email.com',
@@ -66,10 +114,11 @@ class ForgotPasswordScreen extends StatelessWidget {
             ),
             const SizedBox(height: 28),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pushNamed(context, VerificationScreen.routeName),
+              onPressed: _isLoading ? null : _handleReset,
               style: axonPrimaryButtonStyle(),
-              child: const Text('Send Code'),
+              child: _isLoading 
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Send Reset Link'),
             ),
             const SizedBox(height: 22),
             Text.rich(

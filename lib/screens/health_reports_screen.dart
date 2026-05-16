@@ -2,10 +2,55 @@ import 'package:flutter/material.dart';
 import '../axon_theme.dart';
 import '../widgets/shared/day_stat.dart';
 
-class HealthReportsScreen extends StatelessWidget {
+import 'package:provider/provider.dart';
+import '../services/api_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+class HealthReportsScreen extends StatefulWidget {
   const HealthReportsScreen({super.key});
 
   static const routeName = '/health-reports';
+
+  @override
+  State<HealthReportsScreen> createState() => _HealthReportsScreenState();
+}
+
+class _HealthReportsScreenState extends State<HealthReportsScreen> {
+  bool _isLoading = true;
+  Map<String, dynamic> _stats = {}; // Store comparison stats for each metric
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchReports();
+  }
+
+  Future<void> _fetchReports() async {
+    setState(() => _isLoading = true);
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final user = FirebaseAuth.instance.currentUser;
+      
+      if (user != null) {
+        // Fetch comparisons for all 3 main metrics
+        final bpmRes = await api.getComparison(user.uid, 'bpm');
+        final spo2Res = await api.getComparison(user.uid, 'spo2');
+        final bpRes = await api.getComparison(user.uid, 'systolic'); // Use systolic as proxy for BP trend
+
+        setState(() {
+          _stats = {
+            'bpm': bpmRes.data,
+            'spo2': spo2Res.data,
+            'bp': bpRes.data,
+          };
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('Error fetching health reports: $e');
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,18 +86,28 @@ class HealthReportsScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: TabBarView(
-          children: [
-            _buildReportView(context, 'Today, Oct 29', true),
-            _buildReportView(context, 'Week of Oct 23 - Oct 29', false),
-            _buildReportView(context, 'October 2023', false),
-          ],
-        ),
+        body: _isLoading 
+          ? const Center(child: CircularProgressIndicator(color: AxonColors.primaryRed))
+          : RefreshIndicator(
+              onRefresh: _fetchReports,
+              child: TabBarView(
+                children: [
+                  _buildReportView(context, 'Current vs Previous (BPM)', 'bpm'),
+                  _buildReportView(context, 'Current vs Previous (SpO2)', 'spo2'),
+                  _buildReportView(context, 'Current vs Previous (BP)', 'bp'),
+                ],
+              ),
+            ),
       ),
     );
   }
 
-  Widget _buildReportView(BuildContext context, String periodStr, bool showDaysBar) {
+  Widget _buildReportView(BuildContext context, String periodStr, String metricKey) {
+    final metricData = _stats[metricKey];
+    final currentAvg = metricData?['current']?['avg']?.toStringAsFixed(1) ?? '--';
+    final change = metricData?['change']?.toStringAsFixed(1) ?? '0.0';
+    final isIncrease = (metricData?['change'] ?? 0) > 0;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(22),
       child: Column(
@@ -68,36 +123,16 @@ class HealthReportsScreen extends StatelessWidget {
               const Icon(Icons.chevron_right_rounded, color: Colors.grey),
             ],
           ),
-          const SizedBox(height: 12),
-          if (showDaysBar) ...[
-            Container(
-              decoration: BoxDecoration(
-                  color: Colors.white, borderRadius: BorderRadius.circular(16)),
-              padding: const EdgeInsets.all(16),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  DayStat(day: 'M', date: '23', active: false),
-                  DayStat(day: 'T', date: '24', active: false),
-                  DayStat(day: 'W', date: '25', active: true),
-                  DayStat(day: 'T', date: '26', active: false),
-                  DayStat(day: 'F', date: '27', active: false),
-                  DayStat(day: 'S', date: '28', active: false),
-                  DayStat(day: 'S', date: '29', active: false),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-          _metricChart('Heart Rate', '72', '118', '64',
-              Icons.favorite_border_rounded, 'BPM', AxonColors.primaryRed),
-          const SizedBox(height: 16),
-          _metricChart('Blood Pressure', '118 / 79', '', '92%',
-              Icons.bloodtype_outlined, 'mmHg', Colors.blue.shade600),
-          const SizedBox(height: 16),
-          _metricChart('SpO2', '98%', '', '100%', Icons.air_rounded,
-              '% Saturation', AxonColors.success),
           const SizedBox(height: 24),
+          _metricChart(
+            metricKey == 'bpm' ? 'Heart Rate' : (metricKey == 'spo2' ? 'SpO2' : 'Blood Pressure'), 
+            currentAvg, 
+            '${isIncrease ? '+' : ''}$change%', 
+            'Stability: High',
+            metricKey == 'bpm' ? Icons.favorite_border_rounded : Icons.air_rounded, 
+            metricKey == 'bpm' ? 'BPM' : '%', 
+            AxonColors.primaryRed
+          ),
           const Text('Report Actions',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(height: 12),

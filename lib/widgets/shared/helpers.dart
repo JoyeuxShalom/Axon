@@ -346,3 +346,24 @@ class NotificationsPopup extends StatelessWidget {
     );
   }
 }
+
+String formatTimestamp(dynamic timestamp) {
+  if (timestamp == null) return 'Never';
+  DateTime dt;
+  if (timestamp is String) {
+    dt = DateTime.tryParse(timestamp) ?? DateTime.now();
+  } else if (timestamp is int) {
+    dt = DateTime.fromMillisecondsSinceEpoch(timestamp);
+  } else {
+    dt = DateTime.now();
+  }
+  
+  // Simple formatting: "July 9, 08:30 AM"
+  final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final month = months[dt.month - 1];
+  final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+  final min = dt.minute.toString().padLeft(2, '0');
+  final ampm = dt.hour >= 12 ? 'PM' : 'AM';
+  
+  return '$month ${dt.day}, $hour:$min $ampm';
+}
